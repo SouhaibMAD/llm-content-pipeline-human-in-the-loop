@@ -1,0 +1,1067 @@
+{
+  "name": "LLM Content Pipeline with Human-in-the-Loop Validation",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        128
+      ],
+      "id": "89492cbc-428c-400e-9234-1e8994b7fc58",
+      "name": "Start"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "80fba6b6-61ee-4fc3-bb6b-74ee28fca4d6",
+              "name": "image_url",
+              "value": "=https://image.pollinations.ai/prompt/{{ encodeURIComponent($node[\"Generate Text\"].json.choices[0].message.content.substring(0,80) + \" professional LinkedIn banner, modern corporate blue tones\") }}?width=1200&height=628&nologo=true",
+              "type": "string"
+            },
+            {
+              "id": "36a13994-3445-4be7-85b6-0cff02a70393",
+              "name": "webhook_base_url",
+              "value": "{{BASE_URL}}",
+              "type": "string"
+            },
+            {
+              "id": "85624040-0e7a-4fa9-ae55-526cff66303e",
+              "name": "=approve_url",
+              "value": "={{BASE_URL}}/webhook/linkedin-approve?action=approve&post_text={{ encodeURIComponent($('Generate Text').item.json.choices[0].message.content.substring(0,200)) }}&image_url={{ encodeURIComponent(\"https://image.pollinations.ai/prompt/LinkedIn+AI+Blockchain+Automation+banner?width=1200&height=628&nologo=true\") }}",
+              "type": "string"
+            },
+            {
+              "id": "610bb496-ec2f-4ee9-b19d-d4023a36015b",
+              "name": "reject_url",
+              "value": "={{BASE_URL}}/webhook/linkedin-approve?action=reject&post_text={{ encodeURIComponent($('Generate Text').item.json.choices[0].message.content.substring(0,200)) }}&image_url={{ encodeURIComponent(\"https://image.pollinations.ai/prompt/LinkedIn+AI+Blockchain+Automation+banner?width=1200&height=628&nologo=true\") }}",
+              "type": "string"
+            },
+            {
+              "id": "13fd6516-a4fa-4fe2-9727-d1c1f6fc9fb3",
+              "name": "=timestamp",
+              "value": "={{ $now.setZone('Africa/Casablanca').toFormat('dd/MM/yyyy HH:mm:ss') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1392,
+        144
+      ],
+      "id": "5a51baf0-3597-4717-b778-4ec900e02f6a",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"model\": \"llama-3.1-8b-instant\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert LinkedIn content creator for a consulting company specialized in AI, Blockchain, and Process Automation. You write professional, engaging posts in plain text only. Never use markdown, asterisks, bold, or any special formatting. Write naturally as a human LinkedIn thought leader would.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Write a professional LinkedIn post in English about the intersection of AI, Blockchain, and Automation aligned with your company's expertise. Rules: no markdown, no asterisks, no bold, plain text only, natural LinkedIn tone. Structure: Hook (1 punchy line) \u2192 Core insight (2-3 short paragraphs) \u2192 Call to action \u2192 5 hashtags. Maximum 1300 characters. Do not start with I. Focus specifically on this topic: {{ $('Random Topic').item.json.topic }}\"\n    }\n  ],\n  \"max_tokens\": 800\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -128,
+        -32
+      ],
+      "id": "3427b490-b413-4766-9d5e-48e3a1cf73a3",
+      "name": "Generate Text",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://image.pollinations.ai/prompt/{{ encodeURIComponent(\"\" + $('Random Topic').item.json.topic + \", professional LinkedIn banner, futuristic AI technology, blockchain network, blue and gold corporate design, ultra high quality, 4k, photorealistic\") }}?width=1200&height=628&nologo=true&model=flux&seed={{ Math.floor(Math.random() * 1000) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1184,
+        144
+      ],
+      "id": "1053f597-8ca6-4e30-82b9-f6b3d7542fc8",
+      "name": "Generate Image",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "sendTo": "{{EMAIL_RECEIVER}}",
+        "subject": "=Validation requise \u2014 Post LinkedIn | {{ $now.setZone('Africa/Casablanca').toFormat('dd/MM/yyyy') }}",
+        "message": "=<h3>\ud83d\udcdd Version A \u2014 Score: {{ $('Prepare AB Data').item.json.score_a }}/10</h3>\n<p style=\"border-left: 3px solid #0077B5; padding-left: 16px; font-size: 15px;\">\n  {{ $('Prepare AB Data').item.json.post_a }}\n</p>\n<p><em>\ud83d\udcac {{ $('Prepare AB Data').item.json.feedback_a }}</em></p>\n\n<h3>\ud83d\udcdd Version B \u2014 Score: {{ $('Prepare AB Data').item.json.score_b }}/10</h3>\n<p style=\"border-left: 3px solid #16a34a; padding-left: 16px; font-size: 15px;\">\n  {{ $('Prepare AB Data').item.json.post_b }}\n</p>\n<p><em>\ud83d\udcac {{ $('Prepare AB Data').item.json.feedback_b }}</em></p>\n\n<h3>\ud83d\uddbc\ufe0f Visuel associ\u00e9 :</h3>\n<img src=\"{{ $('Edit Fields').item.json.image_url }}\" width=\"600\" style=\"border-radius: 8px;\"/>\n<br/><br/>\n\n<h3>\ud83d\uddf3\ufe0f Votre d\u00e9cision :</h3>\n<a href=\"{{BASE_URL}}/webhook/linkedin-approve?action=approve&version=A&post_text={{ encodeURIComponent($('Prepare AB Data').item.json.post_a.substring(0,200)) }}&image_url={{ encodeURIComponent($('Edit Fields').item.json.image_url) }}&quality_score={{ $('Prepare AB Data').item.json.score_a }}&feedback={{ encodeURIComponent($('Prepare AB Data').item.json.feedback_a) }}&ngrok-skip-browser-warning=true\"\n   style=\"background:#0077B5;color:white;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;\">\n  \u2705 APPROUVER Version A\n</a>\n&nbsp;\n<a href=\"{{BASE_URL}}/webhook/linkedin-approve?action=approve&version=B&post_text={{ encodeURIComponent($('Prepare AB Data').item.json.post_b.substring(0,200)) }}&image_url={{ encodeURIComponent($('Edit Fields').item.json.image_url) }}&quality_score={{ $('Prepare AB Data').item.json.score_b }}&feedback={{ encodeURIComponent($('Prepare AB Data').item.json.feedback_b) }}&ngrok-skip-browser-warning=true\"\n   style=\"background:#16a34a;color:white;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;\">\n  \u2705 APPROUVER Version B\n</a>\n&nbsp;\n<a href=\"{{BASE_URL}}/webhook/reject-form?post_text={{ encodeURIComponent($('Prepare AB Data').item.json.post_a.substring(0,200)) }}&image_url={{ encodeURIComponent($('Edit Fields').item.json.image_url) }}&quality_score={{ $('Prepare AB Data').item.json.score_a }}&feedback={{ encodeURIComponent($('Prepare AB Data').item.json.feedback_a) }}&ngrok-skip-browser-warning=true\"\n   style=\"background:#dc2626;color:white;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:bold;\">\n  \u274c REJETER\n</a>\n\n<br/><br/>\n<small style=\"color:#888;\">G\u00e9n\u00e9r\u00e9 le {{ $('Edit Fields').item.json.timestamp }}\n<br/><br/>\n<a href=\"https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit\" \n   style=\"color:#0077B5;font-size:13px;\">\n  \ud83d\udcca Voir l'historique complet des publications\n</a>\n</small>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        144
+      ],
+      "id": "fdabfdeb-7ca8-49f6-8b0f-f7457b7b6b49",
+      "name": "Send a message",
+      "webhookId": "72e6f579-d0da-434d-b4a3-8cb04450d1b9",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa878913-0f90-4a81-bd75-0ba73b2fc3a0",
+              "leftValue": "={{ $json.query.action ?? $json.body.action ?? $json.action }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": "={{ false }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        80,
+        656
+      ],
+      "id": "39378b88-8429-48db-b90b-f4381058c5a1",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "11b8nyTO5zy9tv-e7tyG7OKP9YlQX0LdwzlrMaUVh0i0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Publications",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "PUBLISHED",
+            "Post": "={{ $json.query.post_text }}",
+            "Image URL": "={{ $json.query.image_url }}",
+            "Timestamp": "={{ $now.setZone('Africa/Casablanca').toFormat('dd/MM/yyyy HH:mm:ss') }}",
+            "Decision": "Approved",
+            "Reason": "the content of the LinkedIN post has been validated",
+            "Quality Score": "={{ $json.query.quality_score }}/10"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Post",
+              "displayName": "Post",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Decision",
+              "displayName": "Decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Quality Score",
+              "displayName": "Quality Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        336,
+        592
+      ],
+      "id": "080cde33-7f49-4528-bf1f-e55069d15edd",
+      "name": "Approved",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "11b8nyTO5zy9tv-e7tyG7OKP9YlQX0LdwzlrMaUVh0i0"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Publications",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Status": "REJECTED",
+            "Post": "={{ $json.query.post_text }}",
+            "Image URL": "={{ $json.query.image_url }}",
+            "Timestamp": "={{ $now.setZone('Africa/Casablanca').toFormat('dd/MM/yyyy HH:mm:ss') }}",
+            "Decision": "Rejected",
+            "Reason": "={{ $json.query.reason ?? 'No reason provided' }}",
+            "Quality Score": "={{ $json.query.quality_score }}/10"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Post",
+              "displayName": "Post",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Decision",
+              "displayName": "Decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Quality Score",
+              "displayName": "Quality Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        336,
+        800
+      ],
+      "id": "f23ec27b-a925-43e0-a566-71f55a633bc2",
+      "name": "Rejected",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "linkedin-approve",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -320,
+        656
+      ],
+      "id": "c27e3597-dd8a-4570-b605-2fd536dae910",
+      "name": "Validation Webhook",
+      "webhookId": "456b697c-3adf-4ca2-b9da-f7a5fb86347d"
+    },
+    {
+      "parameters": {
+        "path": "reject-form",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -336,
+        944
+      ],
+      "id": "ac5499d1-23f3-4dd6-8fcc-994b469c799a",
+      "name": "Reject Form Webhook",
+      "webhookId": "456b697c-3adf-4ca2-b9da-f7a5fb86347d"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "11b8nyTO5zy9tv-e7tyG7OKP9YlQX0LdwzlrMaUVh0i0",
+          "mode": "list",
+          "cachedResultName": "LinkedIn Workflow",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1987855473,
+          "mode": "list",
+          "cachedResultName": "Audit Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=1987855473"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $now.setZone('Africa/Casablanca').toFormat('dd/MM/yyyy HH:mm:ss') }}",
+            "Status": "={{ $('Validation Webhook').first().json.query.action === 'approve' ? 'APPROVED' : 'REJECTED' }}",
+            "Post Preview": "={{ $('Validation Webhook').first().json.query.post_text }}",
+            "Image URL": "={{ $('Validation Webhook').first().json.query.image_url }}",
+            "Reason": "={{ $('Validation Webhook').first().json.query.reason ?? 'Ready for publishing' }}",
+            "Quality Score": "={{ $('Validation Webhook').first().json.query.quality_score }}/10",
+            "Feedback      ": "={{ $('Validation Webhook').first().json.query.feedback }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Post Preview",
+              "displayName": "Post Preview",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Image URL",
+              "displayName": "Image URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reason",
+              "displayName": "Reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Quality Score",
+              "displayName": "Quality Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Feedback      ",
+              "displayName": "Feedback      ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        688
+      ],
+      "id": "7269e2f8-759a-4e8a-840a-07a547d6ea89",
+      "name": "Audit Log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const topics = [\n  \"AI Agents transforming enterprise workflows in 2025\",\n  \"Blockchain smart contracts eliminating intermediaries in B2B\",\n  \"Process Automation ROI: real results for Moroccan businesses\",\n  \"Large Language Models moving from demos to production\",\n  \"Web3 and AI convergence: the next competitive advantage\"\n];\n\nconst topic = topics[Math.floor(Math.random() * topics.length)];\n\nreturn [{ json: { topic } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        128
+      ],
+      "id": "4e0e65ca-38d3-4284-b569-3e6348872c29",
+      "name": "Random Topic"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.1-8b-instant\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a LinkedIn content quality evaluator. Respond with valid JSON only, no markdown.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Rate this LinkedIn post. Return JSON only with fields: score (1-10), feedback (string), approved (boolean, true if score>=7). Post: {{ $('Prepare Quality Input').item.json.cleaned_post }}\"\n    }\n  ],\n  \"max_tokens\": 200\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        -32
+      ],
+      "id": "2861ff52-a22c-4d8c-943b-186146eebaf4",
+      "name": "Quality Scorer",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $('Generate Text').item.json.choices[0].message.content;\nconst cleaned = content.replace(/\"/g, \"'\").replace(/\\n/g, ' ');\nreturn [{ json: { cleaned_post: cleaned } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        -32
+      ],
+      "id": "41488b71-52d9-481c-8d55-94f13cb2da66",
+      "name": "Prepare Quality Input"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"model\": \"llama-3.1-8b-instant\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are an expert LinkedIn content creator for a consulting company specialized in AI, Blockchain, and Process Automation. You write professional, engaging posts in plain text only. Never use markdown, asterisks, bold, or any special formatting. Write naturally as a human LinkedIn thought leader would.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Write a professional LinkedIn post in English about the intersection of AI, Blockchain, and Automation aligned with your company's expertise. Rules: no markdown, no asterisks, no bold, plain text only, natural LinkedIn tone. Structure: Hook (1 punchy line) \u2192 Core insight (2-3 short paragraphs) \u2192 Call to action \u2192 5 hashtags. Maximum 1300 characters. Do not start with I. Focus specifically on this topic: {{ $('Random Topic').item.json.topic }}\"\n    }\n  ],\n  \"max_tokens\": 800\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -128,
+        320
+      ],
+      "id": "d8c8aeab-1ca2-4a00-829d-3a7057465986",
+      "name": "Generate Text B",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $('Generate Text B').item.json.choices[0].message.content;\nconst cleaned = content.replace(/\"/g, \"'\").replace(/\\n/g, ' ');\nreturn [{ json: { cleaned_post: cleaned } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        320
+      ],
+      "id": "633a9a19-9cb5-4f92-9eb6-2c4acf64f78c",
+      "name": "Prepare Quality Input B"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.1-8b-instant\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a LinkedIn content quality evaluator. Respond with valid JSON only, no markdown.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Rate this LinkedIn post. Return JSON only with fields: score (1-10), feedback (string), approved (boolean, true if score>=7). Post: {{ $('Prepare Quality Input B').item.json.cleaned_post }}\"\n    }\n  ],\n  \"max_tokens\": 200\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        320
+      ],
+      "id": "580720f9-16bb-4490-8550-14419c5ace00",
+      "name": "Quality Scorer B",
+      "retryOnFail": true,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "CONFIGURE_YOUR_CREDENTIAL_ID",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa878913-0f90-4a81-bd75-0ba73b2fc3a0",
+              "leftValue": "={{ JSON.parse($json.choices[0].message.content).score }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": "={{ false }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        320
+      ],
+      "id": "bc5b349b-205c-4078-88cf-aa5f8b81d2d9",
+      "name": "If B"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        768,
+        144
+      ],
+      "id": "27c9188f-cf2b-49c2-b4eb-9f3d7a5dc7b2",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "const all = $input.all();\nconst scoreA = JSON.parse(all[0].json.choices[0].message.content).score;\nconst scoreB = JSON.parse(all[1].json.choices[0].message.content).score;\nconst feedbackA = JSON.parse(all[0].json.choices[0].message.content).feedback;\nconst feedbackB = JSON.parse(all[1].json.choices[0].message.content).feedback;\nconst postA = all[0].json.choices[0].message.content;\nconst postB = all[1].json.choices[0].message.content;\n\nreturn [{\n  json: {\n    post_a: $('Generate Text').first().json.choices[0].message.content,\n    post_b: $('Generate Text B').first().json.choices[0].message.content,\n    score_a: scoreA,\n    score_b: scoreB,\n    feedback_a: feedbackA,\n    feedback_b: feedbackB\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        976,
+        144
+      ],
+      "id": "4200ce36-5656-4e6d-a195-ea954f5c3292",
+      "name": "Prepare AB Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa878913-0f90-4a81-bd75-0ba73b2fc3a0",
+              "leftValue": "={{ JSON.parse($json.choices[0].message.content).score }}",
+              "rightValue": 8,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": "={{ false }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        416,
+        -32
+      ],
+      "id": "4296c9f9-22aa-4cf6-8bae-a6bba06d5856",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>your company</title>\n<style>\n  * { margin: 0; padding: 0; box-sizing: border-box; }\n  body {\n    font-family: 'Segoe UI', Arial, sans-serif;\n    min-height: 100vh;\n    background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%);\n    display: flex; align-items: center; justify-content: center;\n  }\n  .card {\n    background: rgba(255,255,255,0.05);\n    backdrop-filter: blur(20px);\n    border: 1px solid rgba(255,255,255,0.1);\n    border-radius: 24px;\n    padding: 48px 40px;\n    text-align: center;\n    max-width: 480px;\n    width: 90%;\n    box-shadow: 0 25px 50px rgba(0,0,0,0.4);\n  }\n  .logo {\n    font-size: 13px;\n    font-weight: 600;\n    letter-spacing: 3px;\n    color: #60a5fa;\n    text-transform: uppercase;\n    margin-bottom: 32px;\n  }\n  .icon {\n    width: 80px; height: 80px;\n    background: linear-gradient(135deg, #16a34a, #22c55e);\n    border-radius: 50%;\n    display: flex; align-items: center; justify-content: center;\n    margin: 0 auto 24px;\n    font-size: 36px;\n    box-shadow: 0 0 30px rgba(34,197,94,0.3);\n  }\n  h1 {\n    font-size: 26px;\n    font-weight: 700;\n    color: #ffffff;\n    margin-bottom: 12px;\n  }\n  p {\n    font-size: 15px;\n    color: rgba(255,255,255,0.6);\n    line-height: 1.6;\n    margin-bottom: 8px;\n  }\n  .badge {\n    display: inline-block;\n    margin-top: 24px;\n    padding: 8px 20px;\n    background: rgba(96,165,250,0.1);\n    border: 1px solid rgba(96,165,250,0.3);\n    border-radius: 100px;\n    font-size: 13px;\n    color: #60a5fa;\n  }\n  .divider {\n    width: 40px; height: 2px;\n    background: linear-gradient(90deg, #3b82f6, #8b5cf6);\n    margin: 20px auto;\n    border-radius: 2px;\n  }\n</style>\n</head>\n<body>\n  <div class=\"card\">\n    <div class=\"logo\">your company</div>\n    <div class=\"icon\">\u2713</div>\n    <h1>D\u00e9cision enregistr\u00e9e</h1>\n    <div class=\"divider\"></div>\n    <p>Merci <strong style=\"color:#fff;\">Content Reviewer</strong>.</p>\n    <p>Votre d\u00e9cision a \u00e9t\u00e9 trait\u00e9e avec succ\u00e8s et le workflow a \u00e9t\u00e9 mis \u00e0 jour automatiquement.</p>\n    <div class=\"badge\">\ud83d\udd12 S\u00e9curis\u00e9 \u00b7 Automatis\u00e9 \u00b7 Trac\u00e9</div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -128,
+        656
+      ],
+      "id": "71355a83-a4ba-4b7e-b768-4ddae0739b72",
+      "name": "Respond to Webhook (Page Validation)"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "=<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>\u2014 Rejet</title>\n<style>\n  * { margin: 0; padding: 0; box-sizing: border-box; }\n  body {\n    font-family: 'Segoe UI', Arial, sans-serif;\n    min-height: 100vh;\n    background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%);\n    display: flex; align-items: center; justify-content: center;\n  }\n  .card {\n    background: rgba(255,255,255,0.05);\n    backdrop-filter: blur(20px);\n    border: 1px solid rgba(255,255,255,0.1);\n    border-radius: 24px;\n    padding: 48px 40px;\n    max-width: 520px;\n    width: 90%;\n    box-shadow: 0 25px 50px rgba(0,0,0,0.4);\n  }\n  .logo {\n    font-size: 13px;\n    font-weight: 600;\n    letter-spacing: 3px;\n    color: #60a5fa;\n    text-transform: uppercase;\n    margin-bottom: 32px;\n    text-align: center;\n  }\n  .icon {\n    width: 70px; height: 70px;\n    background: linear-gradient(135deg, #dc2626, #ef4444);\n    border-radius: 50%;\n    display: flex; align-items: center; justify-content: center;\n    margin: 0 auto 24px;\n    font-size: 30px;\n    box-shadow: 0 0 30px rgba(220,38,38,0.3);\n  }\n  h2 {\n    font-size: 22px;\n    font-weight: 700;\n    color: #ffffff;\n    margin-bottom: 8px;\n    text-align: center;\n  }\n  .subtitle {\n    font-size: 14px;\n    color: rgba(255,255,255,0.5);\n    text-align: center;\n    margin-bottom: 28px;\n  }\n  .divider {\n    width: 40px; height: 2px;\n    background: linear-gradient(90deg, #ef4444, #8b5cf6);\n    margin: 16px auto 28px;\n    border-radius: 2px;\n  }\n  label {\n    display: block;\n    font-size: 13px;\n    font-weight: 600;\n    color: rgba(255,255,255,0.7);\n    margin-bottom: 10px;\n    letter-spacing: 0.5px;\n    text-transform: uppercase;\n  }\n  textarea {\n    width: 100%;\n    padding: 16px;\n    background: rgba(255,255,255,0.07);\n    border: 1px solid rgba(255,255,255,0.15);\n    border-radius: 12px;\n    font-size: 15px;\n    color: #fff;\n    font-family: 'Segoe UI', Arial, sans-serif;\n    resize: vertical;\n    min-height: 120px;\n    transition: border-color 0.2s;\n    outline: none;\n  }\n  textarea::placeholder { color: rgba(255,255,255,0.3); }\n  textarea:focus { border-color: rgba(239,68,68,0.6); }\n  .btn {\n    width: 100%;\n    margin-top: 20px;\n    padding: 16px;\n    background: linear-gradient(135deg, #dc2626, #b91c1c);\n    color: white;\n    border: none;\n    border-radius: 12px;\n    font-size: 16px;\n    font-weight: 600;\n    cursor: pointer;\n    letter-spacing: 0.5px;\n    transition: opacity 0.2s, transform 0.1s;\n    box-shadow: 0 4px 20px rgba(220,38,38,0.4);\n  }\n  .btn:hover { opacity: 0.9; transform: translateY(-1px); }\n  .btn:active { transform: translateY(0); }\n  .note {\n    margin-top: 16px;\n    font-size: 12px;\n    color: rgba(255,255,255,0.3);\n    text-align: center;\n  }\n</style>\n</head>\n<body>\n  <div class=\"card\">\n    <div class=\"logo\">your company</div>\n    <div class=\"icon\">\u2715</div>\n    <h2>Rejeter le post LinkedIn</h2>\n    <div class=\"divider\"></div>\n    <p class=\"subtitle\">Veuillez indiquer la raison du rejet pour am\u00e9liorer les prochaines g\u00e9n\u00e9rations.</p>\n    <label>Raison du rejet</label>\n    <textarea id=\"r\" placeholder=\"Ex: Ton trop informel, contenu hors sujet, qualit\u00e9 insuffisante...\"></textarea>\n    <button class=\"btn\" onclick=\"\n      var r=document.getElementById('r').value||'No reason provided';\n      var params=new URLSearchParams(window.location.search);\n      var post=params.get('post_text')||'';\n      var img=params.get('image_url')||'';\n      var score=params.get('quality_score')||'';\n      var feedback=params.get('feedback')||'';\n      window.location.href='{{BASE_URL}}/webhook/linkedin-approve?action=reject&reason='+encodeURIComponent(r)+'&post_text='+encodeURIComponent(post)+'&image_url='+encodeURIComponent(img)+'&quality_score='+encodeURIComponent(score)+'&feedback='+encodeURIComponent(feedback)+'&ngrok-skip-browser-warning=true';\n    \">\u274c Confirmer le rejet</button>\n    <p class=\"note\">Cette action est irr\u00e9versible et sera enregistr\u00e9e dans le syst\u00e8me.</p>\n  </div>\n</body>\n</html>",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        -128,
+        944
+      ],
+      "id": "8f50098f-c46c-47c1-be19-3cd34379d466",
+      "name": "Respond to Webhook (Form de Rejet)"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Random Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Text": {
+      "main": [
+        [
+          {
+            "node": "Prepare Quality Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved": {
+      "main": [
+        [
+          {
+            "node": "Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected": {
+      "main": [
+        [
+          {
+            "node": "Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Page Validation)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject Form Webhook": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook (Form de Rejet)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Random Topic": {
+      "main": [
+        [
+          {
+            "node": "Generate Text",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Text B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Scorer": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Quality Input": {
+      "main": [
+        [
+          {
+            "node": "Quality Scorer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Text B": {
+      "main": [
+        [
+          {
+            "node": "Prepare Quality Input B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Quality Input B": {
+      "main": [
+        [
+          {
+            "node": "Quality Scorer B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quality Scorer B": {
+      "main": [
+        [
+          {
+            "node": "If B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If B": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Generate Text B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Prepare AB Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AB Data": {
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook (Page Validation)": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "4ea35a05-82b9-45b0-98b3-5b69e04c2d88",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "56168d14585a7e9c0fcf29e97f4c159cbbb920098c4701c7cc566a8e0b1b0b0e"
+  },
+  "id": "roQ2mQznkD30Vx6a",
+  "tags": []
+}
